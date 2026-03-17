@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useAuth } from "@/components/auth/AuthContext";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 
 export default function SignupPage() {
   const { signup } = useAuth();
@@ -24,21 +26,16 @@ export default function SignupPage() {
     e.preventDefault();
     setError("");
 
-    if (!form.role) {
-      setError("교사 또는 학생을 선택해주세요");
-      return;
-    }
-    if (form.password !== form.passwordConfirm) {
-      setError("비밀번호가 일치하지 않습니다");
-      return;
-    }
+    if (!form.role) { setError("교사 또는 학생을 선택해주세요"); return; }
+    if (form.password.length < 6) { setError("비밀번호는 6자 이상이어야 합니다"); return; }
+    if (form.password !== form.passwordConfirm) { setError("비밀번호가 일치하지 않습니다"); return; }
 
     setLoading(true);
     const result = await signup({
       email: form.email,
       password: form.password,
       name: form.name,
-      role: form.role,
+      role: form.role as "teacher" | "student",
       school: form.school,
       grade: form.grade,
     });
@@ -54,118 +51,69 @@ export default function SignupPage() {
   const update = (key: string, value: string) => setForm((prev) => ({ ...prev, [key]: value }));
 
   return (
-    <div className="min-h-[80vh] flex items-center justify-center px-4 py-8">
-      <div className="w-full max-w-md">
+    <div className="min-h-[85vh] flex items-center justify-center px-4 py-8">
+      <div className="w-full max-w-md animate-scale-in">
         <div className="text-center mb-8">
-          <h1 className="text-2xl font-bold text-gray-900">회원가입</h1>
-          <p className="text-sm text-gray-500 mt-1">뉴스리터AI와 함께 미디어 리터러시를 키워보세요</p>
+          <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center mx-auto mb-4 shadow-lg shadow-teal-500/20">
+            <span className="text-white font-bold text-2xl">N</span>
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900">회원가입</h1>
+          <p className="text-sm text-slate-500 mt-1">NewsIQ와 함께 미디어 리터러시를 진단하세요</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="bg-white rounded-xl border border-gray-200 p-8 space-y-5">
+        <form onSubmit={handleSubmit} className="bg-white rounded-2xl border border-slate-200/60 p-8 space-y-5 shadow-sm">
           {error && (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-              <p className="text-sm text-red-700">{error}</p>
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3">
+              <p className="text-sm text-red-600">{error}</p>
             </div>
           )}
 
           {/* 역할 선택 */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">가입 유형</label>
+            <label className="block text-sm font-medium text-slate-700 mb-2">가입 유형</label>
             <div className="grid grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => update("role", "teacher")}
-                className={`p-4 rounded-lg border-2 text-center transition-all ${
+                className={`p-4 rounded-xl border-2 text-center transition-all duration-200 cursor-pointer ${
                   form.role === "teacher"
-                    ? "border-green-500 bg-green-50"
-                    : "border-gray-200 hover:border-green-300"
+                    ? "border-teal-500 bg-teal-50 shadow-md shadow-teal-500/10"
+                    : "border-slate-200 hover:border-teal-300"
                 }`}
               >
-                <div className="text-2xl mb-1">👩‍🏫</div>
-                <div className="text-sm font-medium">교사</div>
-                <div className="text-xs text-gray-400">퀴즈 생성·학급 관리</div>
+                <div className="text-3xl mb-2">👩‍🏫</div>
+                <div className="text-sm font-bold text-slate-900">교사</div>
+                <div className="text-xs text-slate-400">퀴즈 생성 · 학급 관리</div>
               </button>
               <button
                 type="button"
                 onClick={() => update("role", "student")}
-                className={`p-4 rounded-lg border-2 text-center transition-all ${
+                className={`p-4 rounded-xl border-2 text-center transition-all duration-200 cursor-pointer ${
                   form.role === "student"
-                    ? "border-blue-500 bg-blue-50"
-                    : "border-gray-200 hover:border-blue-300"
+                    ? "border-cyan-500 bg-cyan-50 shadow-md shadow-cyan-500/10"
+                    : "border-slate-200 hover:border-cyan-300"
                 }`}
               >
-                <div className="text-2xl mb-1">🧑‍🎓</div>
-                <div className="text-sm font-medium">학생</div>
-                <div className="text-xs text-gray-400">퀴즈 풀기·학습</div>
+                <div className="text-3xl mb-2">🧑‍🎓</div>
+                <div className="text-sm font-bold text-slate-900">학생</div>
+                <div className="text-xs text-slate-400">퀴즈 풀기 · 진단</div>
               </button>
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">이름</label>
-            <input
-              type="text"
-              value={form.name}
-              onChange={(e) => update("name", e.target.value)}
-              required
-              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-              placeholder="홍길동"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">이메일</label>
-            <input
-              type="email"
-              value={form.email}
-              onChange={(e) => update("email", e.target.value)}
-              required
-              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-              placeholder="example@school.ac.kr"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">비밀번호</label>
-            <input
-              type="password"
-              value={form.password}
-              onChange={(e) => update("password", e.target.value)}
-              required
-              minLength={4}
-              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">비밀번호 확인</label>
-            <input
-              type="password"
-              value={form.passwordConfirm}
-              onChange={(e) => update("passwordConfirm", e.target.value)}
-              required
-              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">학교명 (선택)</label>
-            <input
-              type="text"
-              value={form.school}
-              onChange={(e) => update("school", e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-              placeholder="OO초등학교"
-            />
-          </div>
+          <Input label="이름" value={form.name} onChange={(e) => update("name", e.target.value)} required placeholder="홍길동" />
+          <Input label="이메일" type="email" value={form.email} onChange={(e) => update("email", e.target.value)} required placeholder="example@school.ac.kr" />
+          <Input label="비밀번호" type="password" value={form.password} onChange={(e) => update("password", e.target.value)} required placeholder="6자 이상" />
+          <Input label="비밀번호 확인" type="password" value={form.passwordConfirm} onChange={(e) => update("passwordConfirm", e.target.value)} required />
+          <Input label="학교명 (선택)" value={form.school} onChange={(e) => update("school", e.target.value)} placeholder="OO학교" />
 
           {form.role === "student" && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">학년</label>
+            <div className="space-y-1.5">
+              <label className="block text-sm font-medium text-slate-700">학년</label>
               <select
                 value={form.grade}
                 onChange={(e) => update("grade", e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-4 py-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition-all"
               >
                 <option value="">선택</option>
                 <option value="초4">초등 4학년</option>
@@ -181,17 +129,13 @@ export default function SignupPage() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading || !form.role}
-            className="w-full bg-blue-600 text-white py-2.5 rounded-lg font-medium hover:bg-blue-700 disabled:bg-gray-300 transition-colors"
-          >
+          <Button type="submit" fullWidth loading={loading} disabled={!form.role}>
             {loading ? "가입 중..." : "가입하기"}
-          </button>
+          </Button>
 
-          <p className="text-center text-sm text-gray-500">
+          <p className="text-center text-sm text-slate-500">
             이미 계정이 있으신가요?{" "}
-            <Link href="/login" className="text-blue-600 hover:underline font-medium">
+            <Link href="/login" className="text-teal-600 hover:underline font-medium">
               로그인
             </Link>
           </p>

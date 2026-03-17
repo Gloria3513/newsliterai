@@ -1,133 +1,60 @@
-import Database from "better-sqlite3";
-import path from "path";
-import fs from "fs";
+import { createClient } from "@supabase/supabase-js";
+import type {
+  NewsIQUser,
+  NewsIQClass,
+  NewsIQQuiz,
+  NewsIQQuizResult,
+  NewsIQCertificate,
+  AreaScores,
+} from "@/lib/supabase/types";
 
-let db: Database.Database | null = null;
+const supabaseUrl = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").replace(/\\n/g, "").trim();
+const supabaseServiceKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "").replace(/\\n/g, "").trim();
 
-export function getDb(): Database.Database {
-  if (!db) {
-    const dbPath = path.join(process.cwd(), "data", "newsliterai.db");
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-    db = new Database(dbPath);
-    db.pragma("journal_mode = WAL");
-    db.pragma("foreign_keys = ON");
-    initTables(db);
-  }
-  return db;
-}
-
-function initTables(db: Database.Database) {
-  db.exec(`
-    -- 사용자 (교사 + 학생 통합)
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      email TEXT UNIQUE NOT NULL,
-      password_hash TEXT NOT NULL,
-      name TEXT NOT NULL,
-      role TEXT NOT NULL CHECK(role IN ('teacher', 'student')),
-      school TEXT,
-      grade TEXT,
-      created_at TEXT DEFAULT (datetime('now'))
-    );
-
-    -- 학급 (교사가 생성)
-    CREATE TABLE IF NOT EXISTS classes (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      teacher_id TEXT NOT NULL,
-      join_code TEXT UNIQUE NOT NULL,
-      grade TEXT NOT NULL,
-      school TEXT,
-      created_at TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (teacher_id) REFERENCES users(id)
-    );
-
-    -- 학급-학생 매핑
-    CREATE TABLE IF NOT EXISTS class_students (
-      class_id TEXT NOT NULL,
-      student_id TEXT NOT NULL,
-      joined_at TEXT DEFAULT (datetime('now')),
-      PRIMARY KEY (class_id, student_id),
-      FOREIGN KEY (class_id) REFERENCES classes(id),
-      FOREIGN KEY (student_id) REFERENCES users(id)
-    );
-
-    -- 퀴즈
-    CREATE TABLE IF NOT EXISTS quizzes (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      description TEXT,
-      grade TEXT NOT NULL,
-      topic TEXT NOT NULL,
-      questions TEXT NOT NULL,
-      teacher_id TEXT,
-      class_id TEXT,
-      is_published INTEGER DEFAULT 0,
-      created_at TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (teacher_id) REFERENCES users(id),
-      FOREIGN KEY (class_id) REFERENCES classes(id)
-    );
-
-    -- 퀴즈 결과
-    CREATE TABLE IF NOT EXISTS quiz_results (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      quiz_id TEXT NOT NULL,
-      student_id TEXT NOT NULL,
-      answers TEXT NOT NULL,
-      score INTEGER NOT NULL,
-      total INTEGER NOT NULL,
-      completed_at TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (quiz_id) REFERENCES quizzes(id),
-      FOREIGN KEY (student_id) REFERENCES users(id)
-    );
-
-    -- 저장된 뉴스 기사
-    CREATE TABLE IF NOT EXISTS saved_articles (
-      id TEXT PRIMARY KEY,
-      title TEXT NOT NULL,
-      source TEXT,
-      category TEXT,
-      url TEXT,
-      keywords TEXT,
-      saved_by TEXT,
-      saved_at TEXT DEFAULT (datetime('now')),
-      memo TEXT,
-      FOREIGN KEY (saved_by) REFERENCES users(id)
-    );
-  `);
-}
+const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
 // ============ 사용자 ============
 
-export function createUser(user: {
+export async function createUser(user: {
   id: string;
   email: string;
-  passwordHash: string;
   name: string;
   role: "teacher" | "student";
   school?: string;
   grade?: string;
 }) {
-  const db = getDb();
-  db.prepare(
-    `INSERT INTO users (id, email, password_hash, name, role, school, grade)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(user.id, user.email, user.passwordHash, user.name, user.role, user.school || null, user.grade || null);
+  const { error } = await supabase.from("newsiq_users").insert({
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    school: user.school || null,
+    grade: user.grade || null,
+  });
+  if (error) throw error;
 }
 
-export function getUserByEmail(email: string) {
-  const db = getDb();
-  return db.prepare("SELECT * FROM users WHERE email = ?").get(email) as any;
+export async function getUserByEmail(email: string): Promise<NewsIQUser | null> {
+  const { data } = await supabase
+    .from("newsiq_users")
+    .select("*")
+    .eq("email", email)
+    .single();
+  return data;
 }
 
-export function getUserById(id: string) {
-  const db = getDb();
-  return db.prepare("SELECT id, email, name, role, school, grade, created_at FROM users WHERE id = ?").get(id) as any;
+export async function getUserById(id: string): Promise<NewsIQUser | null> {
+  const { data } = await supabase
+    .from("newsiq_users")
+    .select("id, email, name, role, school, grade, created_at")
+    .eq("id", id)
+    .single();
+  return data;
 }
 
 // ============ 학급 ============
 
-export function createClass(cls: {
+export async function createClass(cls: {
   id: string;
   name: string;
   teacherId: string;
@@ -135,66 +62,109 @@ export function createClass(cls: {
   grade: string;
   school?: string;
 }) {
-  const db = getDb();
-  db.prepare(
-    `INSERT INTO classes (id, name, teacher_id, join_code, grade, school)
-     VALUES (?, ?, ?, ?, ?, ?)`
-  ).run(cls.id, cls.name, cls.teacherId, cls.joinCode, cls.grade, cls.school || null);
+  const { error } = await supabase.from("newsiq_classes").insert({
+    id: cls.id,
+    name: cls.name,
+    teacher_id: cls.teacherId,
+    join_code: cls.joinCode,
+    grade: cls.grade,
+    school: cls.school || null,
+  });
+  if (error) throw error;
 }
 
-export function getClassesByTeacher(teacherId: string) {
-  const db = getDb();
-  const classes = db.prepare(
-    `SELECT c.*,
-       (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id = c.id) as student_count
-     FROM classes c WHERE c.teacher_id = ? ORDER BY c.created_at DESC`
-  ).all(teacherId) as any[];
-  return classes;
+export async function getClassesByTeacher(teacherId: string) {
+  const { data: classes } = await supabase
+    .from("newsiq_classes")
+    .select("*")
+    .eq("teacher_id", teacherId)
+    .order("created_at", { ascending: false });
+
+  if (!classes) return [];
+
+  const result = await Promise.all(
+    classes.map(async (c) => {
+      const { count } = await supabase
+        .from("newsiq_class_students")
+        .select("*", { count: "exact", head: true })
+        .eq("class_id", c.id);
+      return { ...c, student_count: count || 0 };
+    })
+  );
+  return result;
 }
 
-export function getClassByJoinCode(joinCode: string) {
-  const db = getDb();
-  return db.prepare("SELECT * FROM classes WHERE join_code = ?").get(joinCode) as any;
+export async function getClassByJoinCode(joinCode: string) {
+  const { data } = await supabase
+    .from("newsiq_classes")
+    .select("*")
+    .eq("join_code", joinCode)
+    .single();
+  return data;
 }
 
-export function getClassById(id: string) {
-  const db = getDb();
-  return db.prepare("SELECT * FROM classes WHERE id = ?").get(id) as any;
+export async function getClassById(id: string) {
+  const { data } = await supabase
+    .from("newsiq_classes")
+    .select("*")
+    .eq("id", id)
+    .single();
+  return data;
 }
 
-export function joinClass(classId: string, studentId: string) {
-  const db = getDb();
-  db.prepare(
-    `INSERT OR IGNORE INTO class_students (class_id, student_id) VALUES (?, ?)`
-  ).run(classId, studentId);
+export async function joinClass(classId: string, studentId: string) {
+  await supabase.from("newsiq_class_students").upsert(
+    { class_id: classId, student_id: studentId },
+    { onConflict: "class_id,student_id" }
+  );
 }
 
-export function getStudentClasses(studentId: string) {
-  const db = getDb();
-  return db.prepare(
-    `SELECT c.*, u.name as teacher_name
-     FROM classes c
-     JOIN class_students cs ON c.id = cs.class_id
-     JOIN users u ON c.teacher_id = u.id
-     WHERE cs.student_id = ?
-     ORDER BY cs.joined_at DESC`
-  ).all(studentId) as any[];
+export async function getStudentClasses(studentId: string) {
+  const { data } = await supabase
+    .from("newsiq_class_students")
+    .select("class_id")
+    .eq("student_id", studentId);
+
+  if (!data || data.length === 0) return [];
+
+  const classIds = data.map((d) => d.class_id);
+  const { data: classes } = await supabase
+    .from("newsiq_classes")
+    .select("*, newsiq_users!newsiq_classes_teacher_id_fkey(name)")
+    .in("id", classIds)
+    .order("created_at", { ascending: false });
+
+  return (classes || []).map((c: any) => ({
+    ...c,
+    teacher_name: c.newsiq_users?.name || "",
+  }));
 }
 
-export function getClassStudents(classId: string) {
-  const db = getDb();
-  return db.prepare(
-    `SELECT u.id, u.name, u.email, cs.joined_at
-     FROM users u
-     JOIN class_students cs ON u.id = cs.student_id
-     WHERE cs.class_id = ?
-     ORDER BY u.name`
-  ).all(classId) as any[];
+export async function getClassStudents(classId: string) {
+  const { data } = await supabase
+    .from("newsiq_class_students")
+    .select("student_id, joined_at")
+    .eq("class_id", classId);
+
+  if (!data || data.length === 0) return [];
+
+  const studentIds = data.map((d) => d.student_id);
+  const { data: users } = await supabase
+    .from("newsiq_users")
+    .select("id, name, email")
+    .in("id", studentIds)
+    .order("name");
+
+  const joinMap = Object.fromEntries(data.map((d) => [d.student_id, d.joined_at]));
+  return (users || []).map((u) => ({
+    ...u,
+    joined_at: joinMap[u.id],
+  }));
 }
 
 // ============ 퀴즈 ============
 
-export function saveQuiz(quiz: {
+export async function saveQuiz(quiz: {
   id: string;
   title: string;
   description: string;
@@ -204,124 +174,225 @@ export function saveQuiz(quiz: {
   teacherId?: string;
   classId?: string;
 }) {
-  const db = getDb();
-  db.prepare(
-    `INSERT OR REPLACE INTO quizzes (id, title, description, grade, topic, questions, teacher_id, class_id, is_published)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
-  ).run(quiz.id, quiz.title, quiz.description, quiz.grade, quiz.topic, JSON.stringify(quiz.questions), quiz.teacherId || null, quiz.classId || null);
+  const { error } = await supabase.from("newsiq_quizzes").upsert({
+    id: quiz.id,
+    title: quiz.title,
+    description: quiz.description,
+    grade: quiz.grade,
+    topic: quiz.topic,
+    questions: quiz.questions,
+    teacher_id: quiz.teacherId || null,
+    class_id: quiz.classId || null,
+    is_published: true,
+  });
+  if (error) throw error;
 }
 
-export function getQuizzes(limit = 20) {
-  const db = getDb();
-  const rows = db.prepare(
-    "SELECT * FROM quizzes WHERE is_published = 1 ORDER BY created_at DESC LIMIT ?"
-  ).all(limit) as any[];
-  return rows.map((r) => ({ ...r, questions: JSON.parse(r.questions) }));
+export async function getQuizzes(limit = 20) {
+  const { data } = await supabase
+    .from("newsiq_quizzes")
+    .select("*")
+    .eq("is_published", true)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  return data || [];
 }
 
-export function getQuizzesByTeacher(teacherId: string) {
-  const db = getDb();
-  const rows = db.prepare(
-    "SELECT * FROM quizzes WHERE teacher_id = ? ORDER BY created_at DESC"
-  ).all(teacherId) as any[];
-  return rows.map((r) => ({ ...r, questions: JSON.parse(r.questions) }));
+export async function getQuizzesByTeacher(teacherId: string) {
+  const { data } = await supabase
+    .from("newsiq_quizzes")
+    .select("*")
+    .eq("teacher_id", teacherId)
+    .order("created_at", { ascending: false });
+  return data || [];
 }
 
-export function getQuizzesByClass(classId: string) {
-  const db = getDb();
-  const rows = db.prepare(
-    "SELECT * FROM quizzes WHERE class_id = ? AND is_published = 1 ORDER BY created_at DESC"
-  ).all(classId) as any[];
-  return rows.map((r) => ({ ...r, questions: JSON.parse(r.questions) }));
+export async function getQuizzesByClass(classId: string) {
+  const { data } = await supabase
+    .from("newsiq_quizzes")
+    .select("*")
+    .eq("class_id", classId)
+    .eq("is_published", true)
+    .order("created_at", { ascending: false });
+  return data || [];
 }
 
-export function getQuiz(id: string) {
-  const db = getDb();
-  const row = db.prepare("SELECT * FROM quizzes WHERE id = ?").get(id) as any;
-  if (!row) return null;
-  return { ...row, questions: JSON.parse(row.questions) };
+export async function getQuiz(id: string) {
+  const { data } = await supabase
+    .from("newsiq_quizzes")
+    .select("*")
+    .eq("id", id)
+    .single();
+  return data;
 }
 
 // ============ 퀴즈 결과 ============
 
-export function saveQuizResult(result: {
+export async function saveQuizResult(result: {
   quizId: string;
   studentId: string;
   answers: any[];
   score: number;
   total: number;
+  areaScores?: AreaScores;
 }) {
-  const db = getDb();
-  db.prepare(
-    `INSERT INTO quiz_results (quiz_id, student_id, answers, score, total)
-     VALUES (?, ?, ?, ?, ?)`
-  ).run(result.quizId, result.studentId, JSON.stringify(result.answers), result.score, result.total);
+  const { error } = await supabase.from("newsiq_quiz_results").insert({
+    quiz_id: result.quizId,
+    student_id: result.studentId,
+    answers: result.answers,
+    score: result.score,
+    total: result.total,
+    area_scores: result.areaScores || null,
+  });
+  if (error) throw error;
 }
 
-export function getQuizResults(quizId: string) {
-  const db = getDb();
-  return db.prepare(
-    `SELECT qr.*, u.name as student_name
-     FROM quiz_results qr
-     JOIN users u ON qr.student_id = u.id
-     WHERE qr.quiz_id = ?
-     ORDER BY qr.completed_at DESC`
-  ).all(quizId) as any[];
+export async function getQuizResults(quizId: string) {
+  const { data } = await supabase
+    .from("newsiq_quiz_results")
+    .select("*, newsiq_users!newsiq_quiz_results_student_id_fkey(name)")
+    .eq("quiz_id", quizId)
+    .order("completed_at", { ascending: false });
+
+  return (data || []).map((r: any) => ({
+    ...r,
+    student_name: r.newsiq_users?.name || "",
+  }));
 }
 
-export function getStudentResults(studentId: string) {
-  const db = getDb();
-  return db.prepare(
-    `SELECT qr.*, q.title as quiz_title, q.topic
-     FROM quiz_results qr
-     JOIN quizzes q ON qr.quiz_id = q.id
-     WHERE qr.student_id = ?
-     ORDER BY qr.completed_at DESC`
-  ).all(studentId) as any[];
+export async function getStudentResults(studentId: string) {
+  const { data } = await supabase
+    .from("newsiq_quiz_results")
+    .select("*, newsiq_quizzes!newsiq_quiz_results_quiz_id_fkey(title, topic)")
+    .eq("student_id", studentId)
+    .order("completed_at", { ascending: false });
+
+  return (data || []).map((r: any) => ({
+    ...r,
+    quiz_title: r.newsiq_quizzes?.title || "",
+    topic: r.newsiq_quizzes?.topic || "",
+  }));
 }
 
-export function getClassResults(classId: string) {
-  const db = getDb();
-  return db.prepare(
-    `SELECT qr.*, u.name as student_name, q.title as quiz_title
-     FROM quiz_results qr
-     JOIN users u ON qr.student_id = u.id
-     JOIN quizzes q ON qr.quiz_id = q.id
-     WHERE q.class_id = ?
-     ORDER BY qr.completed_at DESC`
-  ).all(classId) as any[];
+export async function getClassResults(classId: string) {
+  const { data: quizzes } = await supabase
+    .from("newsiq_quizzes")
+    .select("id, title")
+    .eq("class_id", classId);
+
+  if (!quizzes || quizzes.length === 0) return [];
+
+  const quizIds = quizzes.map((q) => q.id);
+  const { data } = await supabase
+    .from("newsiq_quiz_results")
+    .select("*, newsiq_users!newsiq_quiz_results_student_id_fkey(name)")
+    .in("quiz_id", quizIds)
+    .order("completed_at", { ascending: false });
+
+  const quizMap = Object.fromEntries(quizzes.map((q) => [q.id, q.title]));
+  return (data || []).map((r: any) => ({
+    ...r,
+    student_name: r.newsiq_users?.name || "",
+    quiz_title: quizMap[r.quiz_id] || "",
+  }));
 }
 
-// 교사 대시보드 통계
-export function getTeacherStats(teacherId: string) {
-  const db = getDb();
+// ============ 교사 대시보드 통계 ============
 
-  const classCount = (db.prepare(
-    "SELECT COUNT(*) as cnt FROM classes WHERE teacher_id = ?"
-  ).get(teacherId) as any).cnt;
+export async function getTeacherStats(teacherId: string) {
+  const { count: classCount } = await supabase
+    .from("newsiq_classes")
+    .select("*", { count: "exact", head: true })
+    .eq("teacher_id", teacherId);
 
-  const studentCount = (db.prepare(
-    `SELECT COUNT(DISTINCT cs.student_id) as cnt
-     FROM class_students cs
-     JOIN classes c ON cs.class_id = c.id
-     WHERE c.teacher_id = ?`
-  ).get(teacherId) as any).cnt;
+  const { data: teacherClasses } = await supabase
+    .from("newsiq_classes")
+    .select("id")
+    .eq("teacher_id", teacherId);
 
-  const quizCount = (db.prepare(
-    "SELECT COUNT(*) as cnt FROM quizzes WHERE teacher_id = ?"
-  ).get(teacherId) as any).cnt;
+  let studentCount = 0;
+  if (teacherClasses && teacherClasses.length > 0) {
+    const classIds = teacherClasses.map((c) => c.id);
+    const { count } = await supabase
+      .from("newsiq_class_students")
+      .select("student_id", { count: "exact", head: true })
+      .in("class_id", classIds);
+    studentCount = count || 0;
+  }
 
-  const avgScore = (db.prepare(
-    `SELECT AVG(CAST(qr.score AS FLOAT) / qr.total * 100) as avg
-     FROM quiz_results qr
-     JOIN quizzes q ON qr.quiz_id = q.id
-     WHERE q.teacher_id = ?`
-  ).get(teacherId) as any).avg;
+  const { count: quizCount } = await supabase
+    .from("newsiq_quizzes")
+    .select("*", { count: "exact", head: true })
+    .eq("teacher_id", teacherId);
+
+  const { data: results } = await supabase
+    .from("newsiq_quiz_results")
+    .select("score, total, newsiq_quizzes!inner(teacher_id)")
+    .eq("newsiq_quizzes.teacher_id", teacherId);
+
+  let avgScore = 0;
+  if (results && results.length > 0) {
+    const total = results.reduce((sum, r) => sum + (r.score / r.total) * 100, 0);
+    avgScore = Math.round(total / results.length);
+  }
 
   return {
-    classCount,
+    classCount: classCount || 0,
     studentCount,
-    quizCount,
-    avgScore: avgScore ? Math.round(avgScore) : 0,
+    quizCount: quizCount || 0,
+    avgScore,
   };
+}
+
+// ============ 인증서 ============
+
+export async function saveCertificate(cert: {
+  id: string;
+  studentId: string;
+  quizResultId: string;
+  certificateNumber: string;
+  areaScores: AreaScores;
+  overallScore: number;
+  gradeLevel: string;
+  qrVerificationUrl?: string;
+}) {
+  const { error } = await supabase.from("newsiq_certificates").insert({
+    id: cert.id,
+    student_id: cert.studentId,
+    quiz_result_id: cert.quizResultId,
+    certificate_number: cert.certificateNumber,
+    area_scores: cert.areaScores,
+    overall_score: cert.overallScore,
+    grade_level: cert.gradeLevel,
+    qr_verification_url: cert.qrVerificationUrl || null,
+  });
+  if (error) throw error;
+}
+
+export async function getCertificate(id: string): Promise<NewsIQCertificate | null> {
+  const { data } = await supabase
+    .from("newsiq_certificates")
+    .select("*")
+    .eq("id", id)
+    .single();
+  return data;
+}
+
+export async function getCertificateByNumber(certNumber: string): Promise<NewsIQCertificate | null> {
+  const { data } = await supabase
+    .from("newsiq_certificates")
+    .select("*")
+    .eq("certificate_number", certNumber)
+    .single();
+  return data;
+}
+
+// ============ 유틸 ============
+
+export function generateId(): string {
+  return crypto.randomUUID();
+}
+
+export function generateJoinCode(): string {
+  return Math.random().toString(36).slice(2, 8).toUpperCase();
 }

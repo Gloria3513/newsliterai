@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser, generateId, generateJoinCode } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 import {
   createClass,
   getClassesByTeacher,
@@ -8,9 +8,10 @@ import {
   getClassStudents,
   getQuizzesByClass,
   getClassResults,
+  generateId,
+  generateJoinCode,
 } from "@/lib/db";
 
-// 학급 목록 조회 + 학급 상세
 export async function GET(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "로그인 필요" }, { status: 401 });
@@ -18,29 +19,26 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("id");
 
-  // 학급 상세
   if (classId) {
-    const cls = getClassById(classId);
+    const cls = await getClassById(classId);
     if (!cls) return NextResponse.json({ error: "학급 없음" }, { status: 404 });
 
-    const students = getClassStudents(classId);
-    const quizzes = getQuizzesByClass(classId);
-    const results = getClassResults(classId);
+    const students = await getClassStudents(classId);
+    const quizzes = await getQuizzesByClass(classId);
+    const results = await getClassResults(classId);
 
     return NextResponse.json({ class: cls, students, quizzes, results });
   }
 
-  // 학급 목록
   if (user.role === "teacher") {
-    const classes = getClassesByTeacher(user.id);
+    const classes = await getClassesByTeacher(user.id);
     return NextResponse.json({ classes });
   } else {
-    const classes = getStudentClasses(user.id);
+    const classes = await getStudentClasses(user.id);
     return NextResponse.json({ classes });
   }
 }
 
-// 학급 생성 (교사만)
 export async function POST(request: Request) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "로그인 필요" }, { status: 401 });
@@ -55,7 +53,7 @@ export async function POST(request: Request) {
     const id = generateId();
     const joinCode = generateJoinCode();
 
-    createClass({ id, name, teacherId: user.id, joinCode, grade, school });
+    await createClass({ id, name, teacherId: user.id, joinCode, grade, school });
 
     return NextResponse.json({
       class: { id, name, joinCode, grade, school, teacher_id: user.id },

@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getNewsProvider } from "@/lib/news";
 import { generateQuizFromIssue } from "@/lib/ai/generate-quiz";
-import { saveQuiz } from "@/lib/db";
-import { getCurrentUser, generateId } from "@/lib/auth";
+import { saveQuiz, generateId } from "@/lib/db";
+import { getCurrentUser } from "@/lib/auth";
 
 export async function POST(request: Request) {
   try {
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
     const quiz = await generateQuizFromIssue(targetIssue, grade, questionCount);
     const quizId = generateId();
 
-    saveQuiz({
+    await saveQuiz({
       id: quizId,
       title: quiz.title,
       description: quiz.description,

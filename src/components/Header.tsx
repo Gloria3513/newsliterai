@@ -2,65 +2,59 @@
 
 import Link from "next/link";
 import { useAuth } from "@/components/auth/AuthContext";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 
 export default function Header() {
-  const { user, logout, loading } = useAuth();
+  const { user, loading, logout } = useAuth();
 
   return (
-    <header className="bg-white border-b border-gray-200">
-      <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2">
-          <h1 className="text-xl font-bold text-gray-900">
-            뉴스리터<span className="text-blue-600">AI</span>
-          </h1>
-          <span className="text-xs text-gray-400 hidden sm:inline">
-            뉴스로 배우는 미디어 리터러시
-          </span>
+    <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-lg border-b border-slate-200/60">
+      <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+        {/* Logo */}
+        <Link href="/" className="flex items-center gap-2.5 group">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-teal-500 to-cyan-500 flex items-center justify-center shadow-md shadow-teal-500/20">
+            <span className="text-white font-bold text-sm">N</span>
+          </div>
+          <div className="flex flex-col">
+            <span className="text-lg font-bold text-slate-900 leading-tight group-hover:text-teal-600 transition-colors">
+              News<span className="text-teal-600">IQ</span>
+            </span>
+            <span className="text-[10px] text-slate-400 leading-tight hidden sm:block">
+              미디어 리터러시 진단
+            </span>
+          </div>
         </Link>
 
-        <nav className="flex items-center gap-4">
+        {/* Navigation */}
+        <nav className="flex items-center gap-3">
           {loading ? (
-            <div className="w-20 h-8 bg-gray-100 rounded animate-pulse" />
+            <div className="w-20 h-8 skeleton" />
           ) : user ? (
             <>
+              <Badge variant={user.role === "teacher" ? "teal" : "cyan"}>
+                {user.role === "teacher" ? "교사" : "학생"}
+              </Badge>
+              <span className="text-sm font-medium text-slate-700 hidden sm:block">
+                {user.name}
+              </span>
               <Link
                 href={user.role === "teacher" ? "/dashboard" : "/student"}
-                className="text-sm text-gray-600 hover:text-gray-900"
+                className="text-sm text-slate-500 hover:text-teal-600 transition-colors"
               >
-                {user.role === "teacher" ? "대시보드" : "내 학습"}
+                대시보드
               </Link>
-              <div className="flex items-center gap-3">
-                <span className="text-sm text-gray-500">
-                  <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium mr-1 ${
-                    user.role === "teacher"
-                      ? "bg-green-100 text-green-700"
-                      : "bg-blue-100 text-blue-700"
-                  }`}>
-                    {user.role === "teacher" ? "교사" : "학생"}
-                  </span>
-                  {user.name}
-                </span>
-                <button
-                  onClick={logout}
-                  className="text-sm text-gray-400 hover:text-red-500"
-                >
-                  로그아웃
-                </button>
-              </div>
+              <Button variant="ghost" size="sm" onClick={logout}>
+                로그아웃
+              </Button>
             </>
           ) : (
             <>
-              <Link
-                href="/login"
-                className="text-sm text-gray-600 hover:text-gray-900"
-              >
-                로그인
+              <Link href="/login">
+                <Button variant="ghost" size="sm">로그인</Button>
               </Link>
-              <Link
-                href="/signup"
-                className="text-sm bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700"
-              >
-                회원가입
+              <Link href="/signup">
+                <Button variant="primary" size="sm">시작하기</Button>
               </Link>
             </>
           )}

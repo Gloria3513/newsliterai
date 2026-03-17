@@ -1,12 +1,14 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { supabase } from "@/lib/supabase/client";
+import type { UserRole } from "@/lib/supabase/types";
 
 interface User {
   id: string;
   email: string;
   name: string;
-  role: "teacher" | "student";
+  role: UserRole;
   school?: string;
   grade?: string;
 }
@@ -19,7 +21,7 @@ interface AuthContextType {
     email: string;
     password: string;
     name: string;
-    role: "teacher" | "student";
+    role: UserRole;
     school?: string;
     grade?: string;
   }) => Promise<{ error?: string }>;
@@ -33,31 +35,53 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const fetchProfile = useCallback(async (userId: string) => {
+    const { data } = await supabase
+      .from("newsiq_users")
+      .select("id, email, name, role, school, grade")
+      .eq("id", userId)
+      .single();
+    return data as User | null;
+  }, []);
+
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/auth/me");
-      const data = await res.json();
-      setUser(data.user || null);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (session?.user) {
+        const profile = await fetchProfile(session.user.id);
+        setUser(profile);
+      } else {
+        setUser(null);
+      }
     } catch {
       setUser(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [fetchProfile]);
 
   useEffect(() => {
     refresh();
-  }, [refresh]);
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (_event, session) => {
+        if (session?.user) {
+          const profile = await fetchProfile(session.user.id);
+          setUser(profile);
+        } else {
+          setUser(null);
+        }
+        setLoading(false);
+      }
+    );
+
+    return () => subscription.unsubscribe();
+  }, [refresh, fetchProfile]);
 
   const login = async (email: string, password: string) => {
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
-    });
-    const data = await res.json();
-    if (data.error) return { error: data.error };
-    setUser(data.user);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) return { error: error.message };
+    await refresh();
     return {};
   };
 
@@ -65,23 +89,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     email: string;
     password: string;
     name: string;
-    role: "teacher" | "student";
+    role: UserRole;
     school?: string;
     grade?: string;
   }) => {
-    const res = await fetch("/api/auth/signup", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(info),
+    const { data, error } = await supabase.auth.signUp({
+      email: info.email,
+      password: info.password,
     });
-    const data = await res.json();
-    if (data.error) return { error: data.error };
-    setUser(data.user);
+    if (error) return { error: error.message };
+    if (!data.user) return { error: "회원가입에 실패했습니다." };
+
+    const { error: profileError } = await supabase.from("newsiq_users").insert({
+      id: data.user.id,
+      email: info.email,
+      name: info.name,
+      role: info.role,
+      school: info.school || null,
+      grade: info.grade || null,
+    });
+    if (profileError) return { error: profileError.message };
+
+    await refresh();
     return {};
   };
 
   const logout = async () => {
-    await fetch("/api/auth/me", { method: "DELETE" });
+    await supabase.auth.signOut();
     setUser(null);
   };
 

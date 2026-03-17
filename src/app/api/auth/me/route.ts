@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCurrentUser, clearAuthCookie } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 
 export async function GET() {
   const user = await getCurrentUser();
@@ -9,8 +9,7 @@ export async function GET() {
   return NextResponse.json({ user });
 }
 
-// 로그아웃
 export async function DELETE() {
-  await clearAuthCookie();
+  // 클라이언트에서 supabase.auth.signOut() 호출
   return NextResponse.json({ ok: true });
 }

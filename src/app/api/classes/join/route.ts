@@ -10,10 +10,10 @@ export async function POST(request: Request) {
   const { joinCode } = await request.json();
   if (!joinCode) return NextResponse.json({ error: "참여 코드를 입력해주세요" }, { status: 400 });
 
-  const cls = getClassByJoinCode(joinCode.toUpperCase());
+  const cls = await getClassByJoinCode(joinCode.toUpperCase());
   if (!cls) return NextResponse.json({ error: "유효하지 않은 참여 코드입니다" }, { status: 404 });
 
-  joinClass(cls.id, user.id);
+  await joinClass(cls.id, user.id);
 
   return NextResponse.json({ class: cls });
 }

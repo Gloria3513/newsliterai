@@ -7,13 +7,13 @@ export async function GET(request: Request) {
   const id = searchParams.get("id");
 
   if (id) {
-    const quiz = getQuiz(id);
+    const quiz = await getQuiz(id);
     if (!quiz) return NextResponse.json({ error: "퀴즈를 찾을 수 없습니다" }, { status: 404 });
-    const results = getQuizResults(id);
+    const results = await getQuizResults(id);
     return NextResponse.json({ quiz, results });
   }
 
-  const quizzes = getQuizzes();
+  const quizzes = await getQuizzes();
   return NextResponse.json({ quizzes });
 }
 
@@ -27,7 +27,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "quizId와 answers가 필요합니다" }, { status: 400 });
     }
 
-    const quiz = getQuiz(quizId);
+    const quiz = await getQuiz(quizId);
     if (!quiz) return NextResponse.json({ error: "퀴즈를 찾을 수 없습니다" }, { status: 404 });
 
     const gradedAnswers = answers.map((a: any, i: number) => {
@@ -37,7 +37,7 @@ export async function POST(request: Request) {
 
     const score = gradedAnswers.filter((a: any) => a.isCorrect).length;
 
-    saveQuizResult({
+    await saveQuizResult({
       quizId,
       studentId: user?.id || "anonymous",
       answers: gradedAnswers,
